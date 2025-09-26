@@ -1,0 +1,18 @@
+{
+  "Modrinth (Minecraft JAVA Launcher)": {
+    "launch": "C:/Users/Zaid/AppData/Local/Modrinth App/Modrinth App.exe",
+    "exe": "Modrinth App.exe"
+  },
+  "Don't Starve Together (Steam)": {
+    "launch": "steam://rungameid/322330",
+    "exe": "dontstarve_steam.exe"
+  },
+  "Bloons TD 6 (Epic)": {
+    "launch": "com.epicgames.launcher://apps/7786b355a13b47a6b3915335117cd0b2?action=launch&silent=true",
+    "exe": "BloonsTD6.exe"
+  },
+  "Rocket League (Epic)": {
+    "launch": "com.epicgames.launcher://apps/Sugar?action=launch&silent=true",
+    "exe": "RocketLeague.exe"
+  }
+}
