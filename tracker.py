@@ -21,6 +21,16 @@ def load_playtime(filename=log_file):
     else:
         return {}  # format: { "Game Name": [ { "start": "...", "end": "..." }, ... ] }
 
+def get_total_playtime(playtime_log):
+    totals = {}
+    for game, sessions in playtime_log.items():
+        total_seconds = 0
+        for s in sessions:
+            start = datetime.strptime(s["start"], "%Y-%m-%d %H:%M:%S")
+            end = datetime.strptime(s["end"], "%Y-%m-%d %H:%M:%S")
+            total_seconds += (end - start).total_seconds()
+        totals[game] = total_seconds / 60  # minutes
+    return totals
 
 def log_event(event, game):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -34,11 +44,16 @@ def run_tracker():
     games = load_library()
     # Map exe → game name
 
-    exe_to_game = {info["exe"].lower(): name for name, info in games.items()}
+    exe_to_game = {info["exe"].lower(): name for name, info in games.items() if "exe" in info}
 
     playtime_log = load_playtime()
 
     running_games = {}  # game_name -> start_time
+
+    # Show playtime now
+    totals = get_total_playtime(playtime_log)
+    for game, mins in totals.items():
+        print(f"{game}: {mins:.1f} minutes total")
 
     try:
         while True:
@@ -67,7 +82,7 @@ def run_tracker():
                     })
                     save_playtime(playtime_log)
 
-            time.sleep(2)
+            time.sleep(5)
 
     except KeyboardInterrupt:
         print("\nTracker stopped by user")
