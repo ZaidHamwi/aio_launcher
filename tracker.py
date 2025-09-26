@@ -1,34 +1,76 @@
 import psutil
 import time
 import json
+import os
 from datetime import datetime
 
-with open("library.json", "r") as f:
-    games = json.load(f)
+# Ensure archive folder exists
+os.makedirs("archive", exist_ok=True)
+log_file = "archive/playtime.json"
 
-# Map exe → game name
-exe_to_game = {info["exe"].lower(): name for name, info in games.items()}
+# Load library
+def load_library(filename="library.json"):
+    with open(filename, "r") as f:
+        return json.load(f)
 
-running_games = set()
+# Load existing playtime log or create new
+def load_playtime(filename=log_file):
+    if os.path.exists(log_file):
+        with open(log_file, "r") as f:
+            return json.load(f)
+    else:
+        return {}  # format: { "Game Name": [ { "start": "...", "end": "..." }, ... ] }
+
 
 def log_event(event, game):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     print(f"[{timestamp}] {event.upper()} - {game}")
 
-while True:
-    current_procs = {p.info["name"].lower() for p in psutil.process_iter(["name"]) if p.info["name"]}
+def save_playtime(playtime_log):
+    with open(log_file, "w") as f:
+        json.dump(playtime_log, f, indent=4)
 
-    # Check new launches
-    for exe, game in exe_to_game.items():
-        if exe in current_procs and game not in running_games:
-            running_games.add(game)
-            log_event("launch", game)
+def run_tracker():
+    games = load_library()
+    # Map exe → game name
 
-    # Check game exits
-    for game in list(running_games):
-        exe = [k for k, v in exe_to_game.items() if v == game][0]
-        if exe not in current_procs:
-            running_games.remove(game)
-            log_event("exit", game)
+    exe_to_game = {info["exe"].lower(): name for name, info in games.items()}
 
-    time.sleep(2)
+    playtime_log = load_playtime()
+
+    running_games = {}  # game_name -> start_time
+
+    try:
+        while True:
+            current_procs = {p.info["name"].lower() for p in psutil.process_iter(["name"]) if p.info["name"]}
+
+            # Check new launches
+            for exe, game in exe_to_game.items():
+                if exe in current_procs and game not in running_games:
+                    running_games[game] = datetime.now()
+                    log_event("launch", game)
+
+            # Check for closed games
+            for game in list(running_games.keys()):
+                exe = [k for k, v in exe_to_game.items() if v == game][0]
+                if exe not in current_procs:
+                    start_time = running_games.pop(game)
+                    end_time = datetime.now()
+                    log_event("exit", game)
+
+                    # Record in playtime log
+                    if game not in playtime_log:
+                        playtime_log[game] = []
+                    playtime_log[game].append({
+                        "start": start_time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "end": end_time.strftime("%Y-%m-%d %H:%M:%S")
+                    })
+                    save_playtime(playtime_log)
+
+            time.sleep(2)
+
+    except KeyboardInterrupt:
+        print("\nTracker stopped by user")
+        save_playtime(playtime_log)
+
+run_tracker()
