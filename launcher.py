@@ -7,12 +7,10 @@ def load_library(filename="library.json"):
         return json.load(f)
 
 def launch_game(command):
-    # If it's a steam:// or epic:// URI → open with start
-    if command.startswith(("steam://", "com.epicgames.launcher://")):
-        os.system(f'start "" "{command}"')
+    if command.endswith(".exe"):
+        subprocess.Popen(command)  # launch exe directly
     else:
-        # Otherwise assume it's an .exe path
-        subprocess.Popen(command, shell=True)
+        os.startfile(command)  # steam:// or epic:// gets handled by OS
 
 def main():
     library = load_library()
@@ -25,7 +23,7 @@ def main():
     try:
         choice = int(choice) - 1
         game_name = list(library.keys())[choice]
-        command = library[game_name]
+        command = library[game_name]["launch"]
         print(f"\nLaunching {game_name}...")
         launch_game(command)
     except (ValueError, IndexError) as e:
