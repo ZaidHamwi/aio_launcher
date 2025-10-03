@@ -3,6 +3,9 @@ import time
 import json
 import os
 from datetime import datetime
+import threading
+import pystray
+from PIL import Image, ImageDraw
 
 # Ensure archive folder exists
 os.makedirs("archive", exist_ok=True)
@@ -40,52 +43,64 @@ def save_playtime(playtime_log):
     with open(log_file, "w") as f:
         json.dump(playtime_log, f, indent=4)
 
-def run_tracker():
+
+# Temp icon
+def create_icon():
+    # Simple tray icon (a small circle)
+    img = Image.new("RGB", (64, 64), color=(0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse((16, 16, 48, 48), fill=(0, 200, 0))
+    return img
+
+def tracker_loop(stop_event):
     games = load_library()
-    # Map exe → game name
-
     exe_to_game = {info["exe"].lower(): name for name, info in games.items() if "exe" in info}
-
     playtime_log = load_playtime()
+    running_games = {}
 
-    running_games = {}  # game_name -> start_time
+    while not stop_event.is_set():
+        current_procs = {p.info["name"].lower() for p in psutil.process_iter(["name"]) if p.info["name"]}
 
-    # Show playtime now
-    totals = get_total_playtime(playtime_log)
-    for game, mins in totals.items():
-        print(f"{game}: {mins:.1f} minutes total")
+        # New launches
+        for exe, game in exe_to_game.items():
+            if exe in current_procs and game not in running_games:
+                running_games[game] = datetime.now()
+                log_event("launch", game)
 
-    try:
-        while True:
-            current_procs = {p.info["name"].lower() for p in psutil.process_iter(["name"]) if p.info["name"]}
+        # Closed games
+        for game in list(running_games.keys()):
+            exe = [k for k, v in exe_to_game.items() if v == game][0]
+            if exe not in current_procs:
+                start_time = running_games.pop(game)
+                end_time = datetime.now()
+                log_event("exit", game)
 
-            # Check new launches
-            for exe, game in exe_to_game.items():
-                if exe in current_procs and game not in running_games:
-                    running_games[game] = datetime.now()
-                    log_event("launch", game)
+                if game not in playtime_log:
+                    playtime_log[game] = []
+                playtime_log[game].append({
+                    "start": start_time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "end": end_time.strftime("%Y-%m-%d %H:%M:%S")
+                })
+                save_playtime(playtime_log)
 
-            # Check for closed games
-            for game in list(running_games.keys()):
-                exe = [k for k, v in exe_to_game.items() if v == game][0]
-                if exe not in current_procs:
-                    start_time = running_games.pop(game)
-                    end_time = datetime.now()
-                    log_event("exit", game)
+        time.sleep(2)
 
-                    # Record in playtime log
-                    if game not in playtime_log:
-                        playtime_log[game] = []
-                    playtime_log[game].append({
-                        "start": start_time.strftime("%Y-%m-%d %H:%M:%S"),
-                        "end": end_time.strftime("%Y-%m-%d %H:%M:%S")
-                    })
-                    save_playtime(playtime_log)
+def run_tray():
+    stop_event = threading.Event()
 
-            time.sleep(5)
+    def on_quit(icon, item):
+        stop_event.set()
+        icon.stop()
 
-    except KeyboardInterrupt:
-        print("\nTracker stopped by user")
-        save_playtime(playtime_log)
+    menu = pystray.Menu(
+        pystray.MenuItem("Quit Tracker", on_quit)
+    )
 
-run_tracker()
+    icon = pystray.Icon("tracker", create_icon(), "Game Tracker", menu) # Temp icon in create icon, should change
+
+    # Run tracker in background thread
+    threading.Thread(target=tracker_loop, args=(stop_event,), daemon=True).start()
+    icon.run()
+
+if __name__ == "__main__":
+    run_tray()

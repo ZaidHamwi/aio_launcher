@@ -15,6 +15,7 @@ def launch_game(command):
 def main():
     library = load_library()
 
+    # for demo only (for without ui)
     print("Game Launcher\n")
     for i, game in enumerate(library.keys(), start=1):
         print(f"{i}. {game}")
